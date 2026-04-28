@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Premium Dark Calculator</title>
+    <!-- Tailwind CSS untuk tata letak cepat -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter untuk tampilan modern -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons untuk ikon yang bersih -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: black;
+            color: white;
+            user-select: none;
+            overflow: hidden;
+            /* Menghilangkan efek warna biru saat tap di HP */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Gaya Tombol Lingkaran */
+        .btn-circle {
+            aspect-ratio: 1 / 1;
+            border-radius: 9999px;
+            background-color: #1a1a1a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: 400;
+            transition: all 0.1s ease;
+        }
+
+        /* Animasi Tekan (Feedback seperti tombol fisik) */
+        .btn-circle:active {
+            transform: scale(0.9);
+            background-color: #333;
+        }
+
+        /* Warna khusus operator dan fungsi */
+        .text-operator { color: #3b82f6; } /* Biru */
+        .text-danger { color: #f97316; }   /* Oranye/Red */
+        
+        .bg-equal { 
+            background-color: #3b82f6 !important; 
+            color: white;
+        }
+        .bg-equal:active {
+            background-color: #2563eb !important;
+        }
+
+        /* Transisi font saat angka memanjang */
+        .display-font {
+            transition: font-size 0.2s ease;
+        }
+
+        /* Hilangkan scrollbar */
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-end p-6 pb-10">
+    
+    <div class="w-full max-w-sm mx-auto flex flex-col gap-4">
+        
+        <!-- Area Layar (Display) -->
+        <div class="flex flex-col items-end justify-end px-4 py-8 mb-4 min-h-[160px] gap-2">
+            <!-- Riwayat Kalkulasi -->
+            <div id="history" class="text-gray-400 text-xl font-medium tracking-tight h-8 opacity-60 overflow-hidden text-ellipsis whitespace-nowrap w-full text-right"></div>
+            <!-- Angka Utama -->
+            <div id="display" class="w-full text-right font-normal tracking-tight text-6xl display-font">0</div>
+        </div>
+
+        <!-- Grid Tombol (Keypad) -->
+        <div class="grid grid-cols-4 gap-4">
+            <!-- Baris 1 -->
+            <button onclick="clearAll()" class="btn-circle text-danger">C</button>
+            <button onclick="percentage()" class="btn-circle text-operator">%</button>
+            <button onclick="backspace()" class="btn-circle text-operator">
+                <i data-lucide="delete" size="24"></i>
+            </button>
+            <button onclick="setOperator('/')" class="btn-circle text-operator">
+                <i data-lucide="divide" size="28"></i>
+            </button>
+
+            <!-- Baris 2 -->
+            <button onclick="appendNum('7')" class="btn-circle">7</button>
+            <button onclick="appendNum('8')" class="btn-circle">8</button>
+            <button onclick="appendNum('9')" class="btn-circle">9</button>
+            <button onclick="setOperator('*')" class="btn-circle text-operator">
+                <i data-lucide="x" size="28"></i>
+            </button>
+
+            <!-- Baris 3 -->
+            <button onclick="appendNum('4')" class="btn-circle">4</button>
+            <button onclick="appendNum('5')" class="btn-circle">5</button>
+            <button onclick="appendNum('6')" class="btn-circle">6</button>
+            <button onclick="setOperator('-')" class="btn-circle text-operator">
+                <i data-lucide="minus" size="28"></i>
+            </button>
+
+            <!-- Baris 4 -->
+            <button onclick="appendNum('1')" class="btn-circle">1</button>
+            <button onclick="appendNum('2')" class="btn-circle">2</button>
+            <button onclick="appendNum('3')" class="btn-circle">3</button>
+            <button onclick="setOperator('+')" class="btn-circle text-operator">
+                <i data-lucide="plus" size="28"></i>
+            </button>
+
+            <!-- Baris 5 -->
+            <button onclick="clearAll()" class="btn-circle">
+                <i data-lucide="history" size="22" class="text-blue-400"></i>
+            </button>
+            <button onclick="appendNum('0')" class="btn-circle">0</button>
+            <button onclick="appendDecimal()" class="btn-circle">,</button>
+            <button onclick="calculate()" class="btn-circle bg-equal text-white">
+                <i data-lucide="equal" size="32"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Garis indikator bawah ala iPhone -->
+    <div class="w-16 h-1 bg-white/10 mx-auto rounded-full mt-8"></div>
+
+    <script>
+        let displayValue = '0';
+        let previousValue = null;
+        let operator = null;
+        let shouldResetDisplay = false;
+
+        const displayEl = document.getElementById('display');
+        const historyEl = document.getElementById('history');
+
+        // Fungsi Update Tampilan
+        function updateDisplay() {
+            displayEl.innerText = formatNumber(displayValue);
+            adjustFontSize();
+        }
+
+        // Format Ribuan (titik)
+        function formatNumber(num) {
+            if (num === 'Error') return num;
+            const parts = num.toString().split('.');
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            return parts.join(',');
+        }
+
+        // Mengecilkan font otomatis agar tidak terpotong
+        function adjustFontSize() {
+            const length = displayValue.length;
+            if (length > 12) displayEl.className = 'w-full text-right font-normal tracking-tight text-2xl display-font';
+            else if (length > 8) displayEl.className = 'w-full text-right font-normal tracking-tight text-4xl display-font';
+            else displayEl.className = 'w-full text-right font-normal tracking-tight text-6xl display-font';
+        }
+
+        function appendNum(num) {
+            if (shouldResetDisplay) {
+                displayValue = num;
+                shouldResetDisplay = false;
+            } else {
+                displayValue = displayValue === '0' ? num : displayValue + num;
+            }
+            updateDisplay();
+        }
+
+        function appendDecimal() {
+            if (shouldResetDisplay) {
+                displayValue = '0.';
+                shouldResetDisplay = false;
+            } else if (!displayValue.includes('.')) {
+                displayValue += '.';
+            }
+            updateDisplay();
+        }
+
+        function setOperator(op) {
+            const current = parseFloat(displayValue);
+            if (previousValue === null) {
+                previousValue = current;
+            } else if (operator && !shouldResetDisplay) {
+                const res = performCalculation(previousValue, current, operator);
+                previousValue = res === 'Error' ? 0 : res;
+                displayValue = res.toString();
+            }
+            operator = op;
+            shouldResetDisplay = true;
+            historyEl.innerText = `${formatNumber(previousValue)} ${op === '*' ? '×' : op === '/' ? '÷' : op}`;
+            updateDisplay();
+        }
+
+        function performCalculation(a, b, op) {
+            switch (op) {
+                case '+': return a + b;
+                case '-': return a - b;
+                case '*': return a * b;
+                case '/': return b !== 0 ? a / b : 'Error';
+                default: return b;
+            }
+        }
+
+        function calculate() {
+            if (previousValue === null || operator === null) return;
+            const current = parseFloat(displayValue);
+            const result = performCalculation(previousValue, current, operator);
+            
+            historyEl.innerText = `${formatNumber(previousValue)} ${operator === '*' ? '×' : operator === '/' ? '÷' : operator} ${formatNumber(current)} =`;
+            displayValue = result.toString();
+            previousValue = null;
+            operator = null;
+            shouldResetDisplay = true;
+            updateDisplay();
+        }
+
+        function clearAll() {
+            displayValue = '0';
+            previousValue = null;
+            operator = null;
+            shouldResetDisplay = false;
+            historyEl.innerText = '';
+            updateDisplay();
+        }
+
+        function backspace() {
+            if (shouldResetDisplay) return;
+            displayValue = displayValue.length > 1 ? displayValue.slice(0, -1) : '0';
+            updateDisplay();
+        }
+
+        function percentage() {
+            displayValue = (parseFloat(displayValue) / 100).toString();
+            updateDisplay();
+        }
+
+        // Dukungan Input Keyboard
+        window.addEventListener('keydown', (e) => {
+            if (/[0-9]/.test(e.key)) appendNum(e.key);
+            if (['+', '-', '*', '/'].includes(e.key)) setOperator(e.key);
+            if (e.key === 'Enter' || e.key === '=') calculate();
+            if (e.key === 'Escape') clearAll();
+            if (e.key === 'Backspace') backspace();
+            if (e.key === '.' || e.key === ',') appendDecimal();
+        });
+
+        // Inisialisasi Ikon Lucide
+        lucide.createIcons();
+    </script>
+</body>
+</html>
